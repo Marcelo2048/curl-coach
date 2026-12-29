@@ -23,6 +23,7 @@ button{font-size:22px;padding:14px 22px;border:0;border-radius:12px;background:#
 <button id="ej">Curl</button>
 <button id="vista">De lado</button>
 <button id="prec">Precisión: normal</button>
+<button id="mano">Diestro</button>
 <button id="reset">Reiniciar</button>
 <button id="voz">Voz: sí</button>
 </div>
@@ -60,6 +61,53 @@ function crearContador(c){
   }
   return {paso,estado:s,perder(){rep=null;listo=false;}};
 }
+
+// Boxeo: 1 = jab (mano de adelante), 2 = cross (mano de atrás)
+function crearBox(guardia,azar=Math.random){
+  const jab=guardia==='zurdo'?'der':'izq', cross=jab==='izq'?'der':'izq';
+  const COMBOS=[[1],[1,2],[1,1,2]];
+  let s={buenas:0,total:0,golpes:0}, combo=null, i=0, limpio=true, proximo=null, limite=0;
+  const m={izq:{fuera:false,desde:0,baja:null,avisado:false},der:{fuera:false,desde:0,baja:null,avisado:false}};
+  function cerrar(bien,t,ev){
+    s.total++;
+    if(bien){s.buenas++;ev.push({txt:'BIEN',ok:true});}
+    combo=null;proximo=t+1500;
+  }
+  function paso(manos,t){
+    const ev=[];
+    if(proximo===null)proximo=t+2000;
+    if(!combo&&t>=proximo){
+      combo=COMBOS[Math.floor(azar()*COMBOS.length)];i=0;limpio=true;limite=t+3500;
+      ev.push({txt:combo.map(n=>n===1?'Uno':'Dos').join(', '),ok:true,orden:true});
+    }
+    for(const k of ['izq','der']){
+      const h=manos[k],e=m[k],nombre=k==='izq'?'izquierda':'derecha';
+      if(!e.fuera&&h.extendida){
+        e.fuera=true;e.desde=t;e.baja=null;e.avisado=false;s.golpes++;
+        if(combo){
+          const esperada=combo[i]===1?jab:cross;
+          if(k!==esperada){limpio=false;ev.push({txt:'Era la '+(esperada==='izq'?'izquierda':'derecha')});}
+          if(++i>=combo.length)limite=t+900;
+        }
+        const otra=k==='izq'?'der':'izq';
+        if(!manos[otra].alta&&!m[otra].fuera){limpio=false;ev.push({txt:'Sube la '+(otra==='izq'?'izquierda':'derecha')});m[otra].avisado=true;}
+      }else if(e.fuera){
+        if(h.recogida){e.fuera=false;e.avisado=false;}
+        else if(t-e.desde>900&&!e.avisado){e.avisado=true;limpio=false;ev.push({txt:'Regresa la '+nombre});}
+      }else if(!h.alta){
+        if(e.baja===null)e.baja=t;
+        else if(t-e.baja>500&&!e.avisado){e.avisado=true;limpio=false;ev.push({txt:'Sube la '+nombre});}
+      }else{e.baja=null;e.avisado=false;}
+    }
+    if(combo){
+      const completo=i>=combo.length;
+      if(completo&&!m.izq.fuera&&!m.der.fuera)cerrar(limpio,t,ev);
+      else if(t>limite){if(!completo)ev.push({txt:'Más rápido'});cerrar(false,t,ev);}
+    }
+    return ev;
+  }
+  return {paso,estado:s,perder(){combo=null;proximo=null;m.izq.fuera=m.der.fuera=false;m.izq.baja=m.der.baja=null;}};
+}
 </script>
 <script type="module">
 const CDN='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
@@ -70,8 +118,10 @@ const $=id=>document.getElementById(id);
 const canvas=$('c'),ctx=canvas.getContext('2d'),video=document.createElement('video');
 video.playsInline=true;video.muted=true;
 let detector,voz=true,suave=null,base=null,ultimoT=-1,hablado=0,mensajeHasta=0,ejercicio='curl',vista='lado';
-try{ejercicio=localStorage.getItem('ej')==='press'?'press':'curl';vista=localStorage.getItem('vista')==='frente'?'frente':'lado';}catch(e){}
-let contador=crearContador(CFG[ejercicio]);
+let guardia='diestro';
+try{ejercicio=['press','box'].includes(localStorage.getItem('ej'))?localStorage.getItem('ej'):'curl';guardia=localStorage.getItem('mano')==='zurdo'?'zurdo':'diestro';vista=localStorage.getItem('vista')==='frente'?'frente':'lado';}catch(e){}
+const nuevo=()=>ejercicio==='box'?crearBox(guardia):crearContador(CFG[ejercicio]);
+let contador=nuevo();
 
 function mostrar(texto,color){$('msg').textContent=texto;$('msg').style.background=color;}
 function decir(texto){
@@ -122,6 +172,33 @@ function analizar(res,w,h){
   return {datos,manosAbajo,frente};
 }
 
+function cuadroBox(res,w,h,t){
+  const lm=res.landmarks[0];
+  if(!lm||[11,12,13,14,15,16].some(i=>lm[i].visibility<0.4)){
+    ctx.restore();contador.perder();mostrar('De frente: que se vean hombros, codos y manos','#a16207');return;
+  }
+  const P=i=>({x:lm[i].x*w,y:lm[i].y*h}),W=res.worldLandmarks[0];
+  const r=(i,j)=>({x:W[i].x-W[j].x,y:W[i].y-W[j].y,z:W[i].z-W[j].z});
+  const ancho=Math.hypot(P(11).x-P(12).x,P(11).y-P(12).y);
+  const mano=(hom,cod,mun)=>{
+    const ang=entre(r(hom,cod),r(mun,cod)),bajo=(P(mun).y-P(hom).y)/ancho;
+    return {extendida:ang>140&&bajo<0.6,recogida:ang<100,alta:bajo<0.25};
+  };
+  const ev=contador.paso({izq:mano(11,13,15),der:mano(12,14,16)},t);
+  if(ev.length){
+    const u=ev.find(e=>!e.ok)||ev[ev.length-1];
+    mostrar(ev.map(e=>e.txt).join(' · '),u.ok?'#15803d':'#b91c1c');
+    if(u.txt!=='BIEN'){hablado=0;decir(u.txt);}
+    mensajeHasta=t+1200;pintarContador();
+  }else if(t>mensajeHasta)mostrar('Guardia arriba','#333');
+  ctx.lineWidth=Math.max(4,w/160);ctx.strokeStyle='#22c55e';ctx.fillStyle='#fff';
+  for(const ids of [[15,13,11,12,14,16]]){
+    ctx.beginPath();ids.forEach((i,n)=>n?ctx.lineTo(P(i).x,P(i).y):ctx.moveTo(P(i).x,P(i).y));ctx.stroke();
+    for(const i of ids){ctx.beginPath();ctx.arc(P(i).x,P(i).y,ctx.lineWidth*1.3,0,7);ctx.fill();}
+  }
+  ctx.restore();
+}
+
 function cuadro(){
   requestAnimationFrame(cuadro);
   if(video.readyState<2||video.currentTime===ultimoT)return;
@@ -130,6 +207,7 @@ function cuadro(){
   if(canvas.width!==w){canvas.width=w;canvas.height=h;}
   const res=detector.detectForVideo(video,t);
   ctx.save();ctx.translate(w,0);ctx.scale(-1,1);ctx.drawImage(video,0,0,w,h);
+  if(ejercicio==='box'){cuadroBox(res,w,h,t);return;}
   const a=analizar(res,w,h);
   if(!a||a.manosAbajo){
     ctx.restore();contador.perder();suave=null;
@@ -189,11 +267,17 @@ $('start').onclick=async()=>{
     mostrar('Error: '+e.message,'#b91c1c');$('start').disabled=false;
   }
 };
-function reiniciar(){contador=crearContador(CFG[ejercicio]);suave=null;base=null;mensajeHasta=0;pintarContador();}
-function etiquetas(){$('ej').textContent=ejercicio==='curl'?'Curl':'Press de hombros';$('vista').textContent=vista==='lado'?'De lado':'De frente';}
-function guardar(){try{localStorage.setItem('ej',ejercicio);localStorage.setItem('vista',vista);}catch(e){}}
+function reiniciar(){contador=nuevo();suave=null;base=null;mensajeHasta=0;pintarContador();}
+function etiquetas(){
+  const b=ejercicio==='box';
+  $('ej').textContent={curl:'Curl',press:'Press de hombros',box:'Boxeo'}[ejercicio];
+  $('vista').textContent=vista==='lado'?'De lado':'De frente';$('vista').hidden=b;
+  $('mano').textContent=guardia==='zurdo'?'Zurdo':'Diestro';$('mano').hidden=!b;
+}
+function guardar(){try{localStorage.setItem('ej',ejercicio);localStorage.setItem('mano',guardia);localStorage.setItem('vista',vista);}catch(e){}}
 $('reset').onclick=reiniciar;
-$('ej').onclick=()=>{ejercicio=ejercicio==='curl'?'press':'curl';etiquetas();guardar();reiniciar();};
+$('mano').onclick=()=>{guardia=guardia==='zurdo'?'diestro':'zurdo';etiquetas();guardar();reiniciar();};
+$('ej').onclick=()=>{ejercicio={curl:'press',press:'box',box:'curl'}[ejercicio];etiquetas();guardar();reiniciar();};
 $('vista').onclick=()=>{vista=vista==='lado'?'frente':'lado';etiquetas();guardar();reiniciar();};
 etiquetas();
 $('prec').textContent='Precisión: '+(alta?'alta':'normal');
