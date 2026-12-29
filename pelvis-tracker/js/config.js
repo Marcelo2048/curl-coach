@@ -6,7 +6,7 @@ export const CFG = {
   maxJump: 0.35,             // salto imposible entre dos cuadros
   maxGapMs: 400,             // hueco máximo antes de descartar el ciclo en curso
   anchorMoved: 0.3,          // el apoyo se desplazó demasiado
-  scaleChange: 0.25,         // cambió la distancia a la cámara
+  scaleChange: 0.35,         // cambió la distancia a la cámara (mediana de ~90 cuadros)
   defaultAmplitude: 0.10,    // amplitud mínima sin calibrar
   floorAmplitude: 0.04,
   amplitudeFraction: 0.55,   // del recorrido visto al calibrar

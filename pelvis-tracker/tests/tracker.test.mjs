@@ -129,3 +129,22 @@ test('duración y amplitud medidas cerca de las reales (ciclo de 1 s, 0.3)', () 
   assert.ok(s.meanDurationMs > 850 && s.meanDurationMs <= 1050, String(s.meanDurationMs));
   assert.ok(Math.abs(s.meanAmplitude - 0.3) < 0.02);
 });
+
+// Misma prueba con la cadera moviéndose en diagonal y en vertical.
+for (const [name, kx, ky] of [['diagonal', 0.7, 0.7], ['vertical', 0, 1]]) {
+  test(`movimiento ${name}: calibra el eje y cuenta 8`, () => {
+    const s = createSession();
+    let t = 0, last;
+    const go = (fn, sec) => {
+      for (let i = 0; i < sec * 30; i++) {
+        const lm = skeleton(0, 0.002), d = fn(i / 30);
+        lm[24].x += d * kx; lm[24].y += d * ky * W / H;
+        last = s.process(lm, W, H, t); t += 1000 / 30;
+      }
+    };
+    go(() => 0, 0.2); s.startCalibration(); go(() => 0, 3.2); go(wave(1, 0.06), 10.5);
+    go(() => 0, 1); s.reset(); go(() => 0, 1); go(wave(1, 0.06), 8); go(() => 0, 1);
+    assert.equal(last.stats.count, 8);
+    assert.ok(Math.abs(last.stats.meanAmplitude - 0.42) < 0.06, String(last.stats.meanAmplitude));
+  });
+}

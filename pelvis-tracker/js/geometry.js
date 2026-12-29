@@ -24,3 +24,12 @@ export function std(v) {
   const m = mean(v);
   return Math.sqrt(mean(v.map(x => (x - m) ** 2)));
 }
+
+/** Dirección principal (vector unitario) de una nube de puntos 2D. */
+export function principalAxis(pts) {
+  const mx = mean(pts.map(p => p.x)), my = mean(pts.map(p => p.y));
+  const xx = mean(pts.map(p => (p.x - mx) ** 2)), yy = mean(pts.map(p => (p.y - my) ** 2));
+  const xy = mean(pts.map(p => (p.x - mx) * (p.y - my)));
+  const a = 0.5 * Math.atan2(2 * xy, xx - yy);
+  return { x: Math.cos(a), y: Math.sin(a) };
+}

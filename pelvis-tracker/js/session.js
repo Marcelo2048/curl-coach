@@ -101,7 +101,10 @@ export function createSession({ side = 'right', cfg = CFG } = {}) {
     }
 
     // Se resta el apoyo del mismo cuadro: así una traslación del cuerpo se cancela sin retraso.
-    const raw = sign * (points.hip.x - a.x) / torso;
+    const axis = profile
+      ? { x: profile.axis.x * (flipped ? -1 : 1), y: profile.axis.y * (flipped ? -1 : 1) }
+      : { x: sign, y: 0 };
+    const raw = ((points.hip.x - a.x) * axis.x + (points.hip.y - a.y) * axis.y) / torso;
     if (lastRaw !== null && Math.abs(raw - lastRaw) > cfg.maxJump && ++jumps < 3) return invalid(t, 'Salto en la detección.');
     if (jumps >= 3) { filter.reset(); counter.lose(); prevFiltered = null; }
     jumps = 0; lastRaw = raw;
@@ -128,7 +131,7 @@ export function createSession({ side = 'right', cfg = CFG } = {}) {
       if (inPosture && dt < 0.25) holdMs += dt * 1000;
       anchorDrift = dist(anchorSmooth, profile.anchorPos) / torso;
       if (anchorDrift > cfg.anchorMoved) warnings.push('El apoyo se movió: recalibra');
-      if (Math.abs(median(torsos.slice(-15)) / profile.torso - 1) > cfg.scaleChange) warnings.push('Cambió la distancia o el ángulo: recalibra');
+      if (Math.abs(median(torsos) / profile.torso - 1) > cfg.scaleChange) warnings.push('Cambió la distancia o el ángulo: recalibra');
     }
 
     let event = null;
@@ -136,7 +139,11 @@ export function createSession({ side = 'right', cfg = CFG } = {}) {
       const result = calibration.add({ points, visibility, torsoPx, angles }, t);
       if (result) {
         calibration = null;
-        if (result.ok) { profile = result; reset(); message = null; event = 'calibrated'; }
+        if (result.ok) {
+          // Positivo = hacia donde miras; si el movimiento es más vertical, positivo = hacia abajo.
+          const u = result.axis;
+          if (Math.abs(u.x) >= Math.abs(u.y) ? u.x * (direction ?? 1) < 0 : u.y < 0) { u.x = -u.x; u.y = -u.y; }
+          profile = result; reset(); message = null; event = 'calibrated'; }
         else { message = result.reason; event = 'calibration-failed'; }
       }
     } else if (warnings.length || (requirePosture && inPosture === false)) {
@@ -148,7 +155,7 @@ export function createSession({ side = 'right', cfg = CFG } = {}) {
     lastT = t; lastValidT = t;
     return {
       valid: true, t, event, message, points, visibility,
-      raw, filtered, velocity, angles, usable, inPosture, offPosture,
+      axis, raw, filtered, velocity, angles, usable, inPosture, offPosture,
       anchorDrift, warnings, torso, direction: sign,
       confidence: Math.min(visibility.hip, visibility.shoulder, visibility[anchor] ?? 0),
       phase: counter.phase, minAmplitude: counter.minAmplitude,

@@ -57,6 +57,7 @@ function update(f) {
   $('meanAmplitude').textContent = distance(s.meanAmplitude);
   $('duration').textContent = s.lastDurationMs === null ? '—' : (s.lastDurationMs / 1000).toFixed(2) + ' s';
   $('meanDuration').textContent = s.meanDurationMs === null ? '—' : (s.meanDurationMs / 1000).toFixed(2) + ' s';
+  $('speed').textContent = s.lastDurationMs ? distance(2 * s.lastAmplitude / (s.lastDurationMs / 1000)) + '/s' : '—';
   $('regularity').textContent = s.regularity === null ? '—' : s.regularity + ' %';
   $('hold').textContent = (f.holdMs / 1000).toFixed(0) + ' s';
   $('calibrated').textContent = f.calibrated ? 'Calibrado · apoyo: ' + ANCHOR_NAMES[f.anchor] : 'Sin calibrar';
@@ -99,6 +100,12 @@ function draw(f, landmarks) {
       drawing.drawLandmarks(['shoulder', 'elbow', 'wrist', 'hip', 'knee', 'ankle'].map(k => landmarks[ids[k]]), { color, fillColor: '#fff', radius: 5 });
       if (f.valid) {
         const hip = landmarks[ids.hip], a = landmarks[ids[f.anchor]];
+        // Línea amarilla = dirección en la que se está midiendo la cadera.
+        const half = 0.35 * f.torso;
+        ctx.beginPath();
+        ctx.moveTo(f.points.hip.x - f.axis.x * half, f.points.hip.y - f.axis.y * half);
+        ctx.lineTo(f.points.hip.x + f.axis.x * half, f.points.hip.y + f.axis.y * half);
+        ctx.strokeStyle = '#fde047'; ctx.lineWidth = 4; ctx.stroke();
         drawing.drawLandmarks([hip], { color: '#ef4444', fillColor: '#ef4444', radius: 9 });
         drawing.drawLandmarks([a], { color: '#38bdf8', fillColor: '#38bdf8', radius: 9 });
       }

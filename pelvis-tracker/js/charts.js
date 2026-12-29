@@ -2,7 +2,7 @@ import uPlot from '../vendor/uPlot.esm.js';
 import { CFG } from './config.js';
 
 const DEFS = [
-  { title: 'Cadera respecto al apoyo (% tronco)', series: [['cruda', '#64748b'], ['filtrada', '#22c55e']] },
+  { title: 'Cadera en su eje de movimiento (% tronco)', series: [['cruda', '#64748b'], ['filtrada', '#22c55e']] },
   { title: 'Inclinación del tronco (°)', series: [['tronco', '#f59e0b']] },
   { title: 'Desplazamiento del apoyo (% tronco)', series: [['apoyo', '#f472b6']] },
   { title: 'Confianza', series: [['mínima', '#38bdf8']] },

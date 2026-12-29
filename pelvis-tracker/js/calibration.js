@@ -1,6 +1,6 @@
 // Calibración en dos fases: quieto en la postura objetivo, luego moviéndose. Sin DOM.
 import { CFG, ANCHORS } from './config.js';
-import { percentile, median, std } from './geometry.js';
+import { percentile, median, std, principalAxis } from './geometry.js';
 
 export function createCalibration(cfg = CFG) {
   const still = [], move = [];
@@ -30,7 +30,10 @@ export function createCalibration(cfg = CFG) {
     }
     if (!anchor) return { ok: false, reason: 'No encontré un punto de apoyo visible (tobillo, rodilla, codo…).' };
 
-    const signal = f => (f.points.hip.x - f.points[anchor].x) / torso;
+    // La señal sigue la dirección en que de verdad se mueve la cadera (horizontal, diagonal o vertical).
+    const rel = f => ({ x: f.points.hip.x - f.points[anchor].x, y: f.points.hip.y - f.points[anchor].y });
+    const axis = principalAxis(move.map(rel));
+    const signal = f => (rel(f).x * axis.x + rel(f).y * axis.y) / torso;
     const noise = std(still.map(signal));
     const values = move.map(signal);
     const range = percentile(values, 0.95) - percentile(values, 0.05);
@@ -50,7 +53,7 @@ export function createCalibration(cfg = CFG) {
       x: median(move.map(f => f.points[anchor].x)),
       y: median(move.map(f => f.points[anchor].y)),
     };
-    return { ok: true, anchor, torso, noise, range, minAmplitude, posture, anchorPos };
+    return { ok: true, axis, anchor, torso, noise, range, minAmplitude, posture, anchorPos };
   }
 
   return {
