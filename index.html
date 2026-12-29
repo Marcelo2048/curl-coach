@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Curl coach</title>
+<title>Coach</title>
 <style>
 html,body{margin:0;height:100%;background:#000;color:#fff;font-family:system-ui,sans-serif}
 canvas{width:100%;height:100%;object-fit:contain;display:block}
 #msg{position:fixed;top:12px;right:12px;max-width:60%;padding:12px 18px;border-radius:12px;background:#333;font-size:32px;font-weight:700}
 #count{position:fixed;top:12px;left:12px;padding:8px 18px;border-radius:12px;background:#000a;font-size:56px;font-weight:800}
 #info{font-size:16px;font-weight:400}
-#bar{position:fixed;bottom:12px;left:0;right:0;display:flex;gap:12px;justify-content:center}
+#bar{position:fixed;bottom:12px;left:0;right:0;display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
 button{font-size:22px;padding:14px 22px;border:0;border-radius:12px;background:#2563eb;color:#fff}
 </style>
 </head>
@@ -20,34 +20,40 @@ button{font-size:22px;padding:14px 22px;border:0;border-radius:12px;background:#
 <div id="msg">Toca Empezar</div>
 <div id="bar">
 <button id="start">Empezar</button>
+<button id="ej">Curl</button>
+<button id="vista">De lado</button>
+<button id="prec">Precisión: normal</button>
 <button id="reset">Reiniciar</button>
 <button id="voz">Voz: sí</button>
 </div>
 <script id="logic">
-// Umbrales: cámbialos aquí para ajustar la exigencia
-const CFG={abajo:150,inicio:130,arriba:60,codo:30,espalda:12,bajadaMin:900};
-function crearContador(){
-  let s={buenas:0,total:0}, rep=null, base=null, listo=false;
-  function paso(angulo,codo,inclinacion,t){
+// Umbrales: cámbialos aquí. Curl usa el ángulo del codo; press usa 180 - ángulo.
+const CFG={
+  curl:{reposo:150,inicio:130,meta:60,regreso:100,bajadaMin:900,corto:'Sube más',incompleto:'Estira abajo'},
+  press:{reposo:80,inicio:70,meta:25,regreso:50,bajadaMin:700,corto:'Extiende arriba',incompleto:'Baja más'}
+};
+const LIM={codo:30,espalda:12,arqueo:10,parejo:30};
+function crearContador(c){
+  let s={buenas:0,total:0}, rep=null, listo=false;
+  function paso(x,fallos,t){
     const ev=[];
     if(!rep){
-      if(angulo>CFG.abajo){listo=true;base=inclinacion;}
-      else if(listo&&angulo<CFG.inicio){rep={min:angulo,tMin:t,max:angulo,fallos:new Set()};}
+      if(x>c.reposo)listo=true;
+      else if(listo&&x<c.inicio)rep={min:x,tMin:t,max:x,fallos:new Set()};
       return ev;
     }
-    if(angulo<rep.min){rep.min=angulo;rep.max=angulo;}
-    if(angulo<rep.min+15)rep.tMin=t;
-    rep.max=Math.max(rep.max,angulo);
-    if(codo>CFG.codo&&!rep.fallos.has('codo')){rep.fallos.add('codo');ev.push('Pega el codo');}
-    if(Math.abs(inclinacion-base)>CFG.espalda&&!rep.fallos.has('espalda')){rep.fallos.add('espalda');ev.push('No te balancees');}
-    const sinEstirar=rep.max>100&&angulo<rep.max-30;
-    if(angulo>CFG.abajo||sinEstirar){
+    if(x<rep.min){rep.min=x;rep.max=x;}
+    if(x<rep.min+15)rep.tMin=t;
+    rep.max=Math.max(rep.max,x);
+    for(const f of fallos)if(!rep.fallos.has(f)){rep.fallos.add(f);ev.push(f);}
+    const aMedias=rep.max>c.regreso&&x<rep.max-30;
+    if(x>c.reposo||aMedias){
       s.total++;
-      const corto=rep.min>CFG.arriba;
-      if(sinEstirar){ev.push('Estira abajo');listo=false;}
-      else if(corto)ev.push('Sube más');
-      else if(t-rep.tMin<CFG.bajadaMin)ev.push('Baja más lento');
-      if(!sinEstirar&&!corto&&rep.fallos.size===0){s.buenas++;if(!ev.length)ev.push('BIEN '+s.buenas);}
+      const corto=rep.min>c.meta;
+      if(aMedias){ev.push(c.incompleto);listo=false;}
+      else if(corto)ev.push(c.corto);
+      else if(t-rep.tMin<c.bajadaMin)ev.push('Baja más lento');
+      if(!aMedias&&!corto&&rep.fallos.size===0){s.buenas++;if(!ev.length)ev.push('BIEN '+s.buenas);}
       rep=null;
     }
     return ev;
@@ -57,11 +63,15 @@ function crearContador(){
 </script>
 <script type="module">
 const CDN='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
-const MODELO='https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task';
+let alta=false;try{alta=localStorage.getItem('prec')==='alta';}catch(e){}
+const tipo=alta?'heavy':'full';
+const MODELO=`https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_${tipo}/float16/1/pose_landmarker_${tipo}.task`;
 const $=id=>document.getElementById(id);
 const canvas=$('c'),ctx=canvas.getContext('2d'),video=document.createElement('video');
 video.playsInline=true;video.muted=true;
-let detector,contador=crearContador(),voz=true,suave=null,ultimoT=-1,hablado=0,mensajeHasta=0;
+let detector,voz=true,suave=null,base=null,ultimoT=-1,hablado=0,mensajeHasta=0,ejercicio='curl',vista='lado';
+try{ejercicio=localStorage.getItem('ej')==='press'?'press':'curl';vista=localStorage.getItem('vista')==='frente'?'frente':'lado';}catch(e){}
+let contador=crearContador(CFG[ejercicio]);
 
 function mostrar(texto,color){$('msg').textContent=texto;$('msg').style.background=color;}
 function decir(texto){
@@ -80,6 +90,38 @@ function entre(u,v){
   return Math.acos(Math.max(-1,Math.min(1,c)))*180/Math.PI;
 }
 
+function analizar(res,w,h){
+  const lm=res.landmarks[0];
+  if(!lm)return null;
+  const P=i=>({x:lm[i].x*w,y:lm[i].y*h});
+  const ve=ids=>Math.min(...ids.map(i=>lm[i].visibility));
+  const izq={hom:11,cod:13,mun:15,cad:23},der={hom:12,cod:14,mun:16,cad:24};
+  const frente=vista==='frente';
+  const claves=a=>frente&&ejercicio==='press'?[a.hom,a.cod,a.mun]:[a.hom,a.cod,a.mun,a.cad];
+  let brazos;
+  if(frente){
+    if(Math.min(ve(claves(izq)),ve(claves(der)))<0.5)return null;
+    brazos=[izq,der];
+  }else{
+    const b=ve(claves(izq))>=ve(claves(der))?izq:der;
+    if(ve(claves(b))<0.5)return null;
+    brazos=[b];
+  }
+  const datos=brazos.map(a=>{
+    const hom=P(a.hom),cod=P(a.cod),mun=P(a.mun),cad=P(a.cad);
+    let ang=entre(resta(hom,cod),resta(mun,cod));
+    if(frente&&ejercicio==='curl'){
+      // De frente el antebrazo apunta a la cámara: se usa el ángulo en 3D
+      const W=res.worldLandmarks[0],r=(i,j)=>({x:W[i].x-W[j].x,y:W[i].y-W[j].y,z:W[i].z-W[j].z});
+      ang=entre(r(a.hom,a.cod),r(a.mun,a.cod));
+    }
+    return {hom,cod,mun,cad,ang,conCadera:!frente||ejercicio==='curl'};
+  });
+  const ref=frente?Math.abs(datos[0].hom.x-datos[1].hom.x)*0.6:Math.hypot(datos[0].hom.x-datos[0].cad.x,datos[0].hom.y-datos[0].cad.y)*0.25;
+  const manosAbajo=ejercicio==='press'&&datos.some(d=>d.mun.y>d.hom.y+ref);
+  return {datos,manosAbajo,frente};
+}
+
 function cuadro(){
   requestAnimationFrame(cuadro);
   if(video.readyState<2||video.currentTime===ultimoT)return;
@@ -88,36 +130,46 @@ function cuadro(){
   if(canvas.width!==w){canvas.width=w;canvas.height=h;}
   const res=detector.detectForVideo(video,t);
   ctx.save();ctx.translate(w,0);ctx.scale(-1,1);ctx.drawImage(video,0,0,w,h);
-  const lm=res.landmarks[0];
-  let visto=false;
-  if(lm){
-    const lados=[[11,13,15,23],[12,14,16,24]];
-    const vis=l=>Math.min(...l.map(i=>lm[i].visibility));
-    const lado=vis(lados[0])>=vis(lados[1])?lados[0]:lados[1];
-    if(vis(lado)>0.5){
-      visto=true;
-      const [hom,cod,mun,cad]=lado.map(i=>({x:lm[i].x*w,y:lm[i].y*h}));
-      const crudo=entre(resta(hom,cod),resta(mun,cod));
-      suave=suave===null?crudo:suave*0.6+crudo*0.4;
-      const codo=entre(resta(cod,hom),resta(cad,hom));
-      const incl=Math.atan2(hom.x-cad.x,cad.y-hom.y)*180/Math.PI;
-      const ev=contador.paso(suave,codo,incl,t);
-      if(ev.length){
-        const bien=ev[0].startsWith('BIEN');
-        mostrar(ev.join(' · '),bien?'#15803d':'#b91c1c');
-        decir(bien?String(contador.estado.buenas):ev[0]);
-        mensajeHasta=t+1800;pintarContador();
-      }else if(t>mensajeHasta)mostrar('Dale','#333');
-      ctx.lineWidth=Math.max(4,w/160);ctx.strokeStyle=t<mensajeHasta&&!$('msg').textContent.startsWith('BIEN')?'#ef4444':'#22c55e';
-      ctx.beginPath();ctx.moveTo(cad.x,cad.y);ctx.lineTo(hom.x,hom.y);ctx.lineTo(cod.x,cod.y);ctx.lineTo(mun.x,mun.y);ctx.stroke();
-      ctx.fillStyle='#fff';
-      for(const p of [hom,cod,mun,cad]){ctx.beginPath();ctx.arc(p.x,p.y,ctx.lineWidth*1.3,0,7);ctx.fill();}
-      ctx.restore();
-      ctx.font='bold '+Math.round(w/28)+'px sans-serif';ctx.fillStyle='#fde047';
-      ctx.fillText(Math.round(suave)+'°',w-cod.x+14,cod.y);
-    }
+  const a=analizar(res,w,h);
+  if(!a||a.manosAbajo){
+    ctx.restore();contador.perder();suave=null;
+    mostrar(a?'Sube las manos a los hombros':vista==='lado'?'Ponte de lado: brazo y cadera visibles':'Ponte de frente: que se vean los dos brazos','#a16207');
+    return;
   }
-  if(!visto){ctx.restore();contador.perder();suave=null;mostrar('Ponte de lado: brazo y cadera visibles','#a16207');}
+  const {datos,frente}=a;
+  const crudo=datos.reduce((n,d)=>n+d.ang,0)/datos.length;
+  suave=suave===null?crudo:suave*0.6+crudo*0.4;
+  const x=ejercicio==='curl'?suave:180-suave;
+  const d=datos[0],fallos=[];
+  if(!frente){
+    const incl=Math.atan2(d.hom.x-d.cad.x,d.cad.y-d.hom.y)*180/Math.PI;
+    if(base===null||x>CFG[ejercicio].reposo)base=incl;
+    const delta=Math.abs(incl-base);
+    if(ejercicio==='curl'){
+      if(entre(resta(d.cod,d.hom),resta(d.cad,d.hom))>LIM.codo)fallos.push('Pega el codo');
+      if(delta>LIM.espalda)fallos.push('No te balancees');
+    }else if(delta>LIM.arqueo)fallos.push('No arquees la espalda');
+  }else{
+    if(Math.abs(datos[0].ang-datos[1].ang)>LIM.parejo)fallos.push('Sube parejo');
+    if(ejercicio==='curl'&&datos.some(b=>entre(resta(b.cod,b.hom),resta(b.cad,b.hom))>LIM.codo))fallos.push('Pega los codos');
+  }
+  const ev=contador.paso(x,fallos,t);
+  if(ev.length){
+    const bien=ev[0].startsWith('BIEN');
+    mostrar(ev.join(' · '),bien?'#15803d':'#b91c1c');
+    decir(bien?String(contador.estado.buenas):ev[0]);
+    mensajeHasta=t+1800;pintarContador();
+  }else if(t>mensajeHasta)mostrar('Dale','#333');
+  const color=t<mensajeHasta&&!$('msg').textContent.startsWith('BIEN')?'#ef4444':'#22c55e';
+  ctx.lineWidth=Math.max(4,w/160);ctx.strokeStyle=color;ctx.fillStyle='#fff';
+  for(const b of datos){
+    const pts=b.conCadera?[b.cad,b.hom,b.cod,b.mun]:[b.hom,b.cod,b.mun];
+    ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.stroke();
+    for(const p of pts){ctx.beginPath();ctx.arc(p.x,p.y,ctx.lineWidth*1.3,0,7);ctx.fill();}
+  }
+  ctx.restore();
+  ctx.font='bold '+Math.round(w/28)+'px sans-serif';ctx.fillStyle='#fde047';
+  ctx.fillText(Math.round(suave)+'°',w-d.cod.x+14,d.cod.y);
 }
 
 $('start').onclick=async()=>{
@@ -129,7 +181,7 @@ $('start').onclick=async()=>{
     video.srcObject=stream;await video.play();
     const {FilesetResolver,PoseLandmarker}=await import(CDN+'/vision_bundle.mjs');
     const files=await FilesetResolver.forVisionTasks(CDN+'/wasm');
-    detector=await PoseLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:MODELO,delegate:'GPU'},runningMode:'VIDEO',numPoses:1});
+    detector=await PoseLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:MODELO,delegate:'GPU'},runningMode:'VIDEO',numPoses:1,minPoseDetectionConfidence:0.6,minPosePresenceConfidence:0.6,minTrackingConfidence:0.6});
     navigator.wakeLock?.request('screen').catch(()=>{});
     $('start').hidden=true;
     cuadro();
@@ -137,7 +189,15 @@ $('start').onclick=async()=>{
     mostrar('Error: '+e.message,'#b91c1c');$('start').disabled=false;
   }
 };
-$('reset').onclick=()=>{contador=crearContador();pintarContador();};
+function reiniciar(){contador=crearContador(CFG[ejercicio]);suave=null;base=null;mensajeHasta=0;pintarContador();}
+function etiquetas(){$('ej').textContent=ejercicio==='curl'?'Curl':'Press de hombros';$('vista').textContent=vista==='lado'?'De lado':'De frente';}
+function guardar(){try{localStorage.setItem('ej',ejercicio);localStorage.setItem('vista',vista);}catch(e){}}
+$('reset').onclick=reiniciar;
+$('ej').onclick=()=>{ejercicio=ejercicio==='curl'?'press':'curl';etiquetas();guardar();reiniciar();};
+$('vista').onclick=()=>{vista=vista==='lado'?'frente':'lado';etiquetas();guardar();reiniciar();};
+etiquetas();
+$('prec').textContent='Precisión: '+(alta?'alta':'normal');
+$('prec').onclick=()=>{try{localStorage.setItem('prec',alta?'normal':'alta');location.reload();}catch(e){}};
 $('voz').onclick=()=>{voz=!voz;$('voz').textContent='Voz: '+(voz?'sí':'no');speechSynthesis.cancel();};
 </script>
 </body>
