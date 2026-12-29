@@ -76,7 +76,7 @@ test('calibra y cuenta 8 ciclos con ruido', () => {
   s.startCalibration();
   let calibrated = false;
   const each = f => { if (f.event === 'calibrated') calibrated = true; };
-  let r = run(s, () => 0, 3.2, 200, { each });
+  let r = run(s, () => 0, 8.2, 200, { each });
   r = run(s, wave(1, 0.06), 10.5, r.t, { each });
   assert.ok(calibrated, 'no calibró');
   r = run(s, () => 0, 1, r.t);
@@ -94,7 +94,7 @@ test('calibración sin movimiento falla con mensaje', () => {
   const s = createSession();
   s.startCalibration();
   const events = [];
-  run(s, () => 0, 14, 0, { each: f => f.event && events.push(f.event) });
+  run(s, () => 0, 19, 0, { each: f => f.event && events.push(f.event) });
   assert.deepEqual(events, ['calibration-failed']);
 });
 
@@ -142,9 +142,29 @@ for (const [name, kx, ky] of [['diagonal', 0.7, 0.7], ['vertical', 0, 1]]) {
         last = s.process(lm, W, H, t); t += 1000 / 30;
       }
     };
-    go(() => 0, 0.2); s.startCalibration(); go(() => 0, 3.2); go(wave(1, 0.06), 10.5);
+    go(() => 0, 0.2); s.startCalibration(); go(() => 0, 8.2); go(wave(1, 0.06), 10.5);
     go(() => 0, 1); s.reset(); go(() => 0, 1); go(wave(1, 0.06), 8); go(() => 0, 1);
     assert.equal(last.stats.count, 8);
     assert.ok(Math.abs(last.stats.meanAmplitude - 0.42) < 0.06, String(last.stats.meanAmplitude));
   });
 }
+
+test('sin rodillas ni tobillos y con el cuerpo meciéndose, usa la imagen y cuenta', () => {
+  const s = createSession();
+  let t = 0, last;
+  const go = (fn, sec) => {
+    for (let i = 0; i < sec * 30; i++) {
+      const lm = skeleton(0, 0.002), d = fn(i / 30);
+      for (const p of [0, 8, 12, 14, 16, 24]) lm[p].x += d; // todo el tronco se mueve junto
+      for (const k of [26, 28, 30, 32]) lm[k].visibility = 0.1;
+      last = s.process(lm, W, H, t); t += 1000 / 30;
+    }
+  };
+  go(() => 0, 0.2); s.startCalibration();
+  go(i => 0.2 * Math.max(0, 1 - i / 4), 5); // todavía acomodándose
+  go(() => 0, 3.2); go(wave(1, 0.06), 10.5);
+  assert.equal(last.calibrated, true);
+  assert.equal(last.anchor, 'camera');
+  go(() => 0, 1); s.reset(); go(() => 0, 1); go(wave(1, 0.06), 8); go(() => 0, 1);
+  assert.equal(last.stats.count, 8);
+});

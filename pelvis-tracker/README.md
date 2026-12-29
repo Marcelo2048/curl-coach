@@ -20,14 +20,14 @@ Si Pages no estuviera activo: Settings → Pages → Deploy from a branch → `m
 
 ## Uso
 1. Cámara fija, a tu lado derecho, a la altura de la cadera y con todo el cuerpo en cuadro.
-2. **Activar cámara**, y **Calibrar**: 3 s quieto en la postura objetivo y luego 10 s moviéndote normal.
+2. **Activar cámara**, y **Calibrar**: 5 s para acomodarte, 3 s quieto en la postura objetivo y luego 10 s moviéndote normal.
 3. **Reiniciar** borra el conteo (mantiene la calibración).
 
 Sin calibrar también cuenta, con un umbral fijo (10 % del tronco) y sin evaluar postura.
 Si "avanza" y "retrocede" salen al revés, tocar **Invertir**.
 
 ## Cómo mide
-- Señal: (cadera − apoyo), proyectada en la dirección principal del movimiento visto al calibrar (línea amarilla), / largo del tronco. Sin calibrar usa solo lo horizontal. El apoyo es el punto visible que menos se mueve al calibrar.
+- Señal: (cadera − apoyo), proyectada en la dirección principal del movimiento visto al calibrar (línea amarilla), / largo del tronco. Sin calibrar usa solo lo horizontal. El apoyo es un punto visible que casi no se mueva al calibrar; si no hay ninguno, un punto fijo de la imagen (la cámara no debe moverse).
 - Ciclo: atrás → adelante → regresar al menos 70 %. Un rebote no duplica; medio recorrido cuenta como parcial.
 - Duración: desde que sale de atrás hasta que vuelve (aproximada, suele quedar ~10 % corta).
 - Umbrales: `js/config.js`.

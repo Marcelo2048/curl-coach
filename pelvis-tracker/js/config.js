@@ -8,16 +8,18 @@ export const CFG = {
   anchorMoved: 0.3,          // el apoyo se desplazó demasiado
   scaleChange: 0.35,         // cambió la distancia a la cámara (mediana de ~90 cuadros)
   defaultAmplitude: 0.10,    // amplitud mínima sin calibrar
-  floorAmplitude: 0.04,
+  floorAmplitude: 0.03,
   amplitudeFraction: 0.55,   // del recorrido visto al calibrar
-  noiseFactor: 6,
+  noiseFactor: 5,
   returnFraction: 0.7,       // cuánto hay que regresar para cerrar el ciclo
   minCycleMs: 250,
   maxCycleMs: 10000,
   idleMs: 6000,
+  readyMs: 5000,             // cuenta regresiva para acomodarte
   stillMs: 3000,
   moveMs: 10000,
   postureTolerance: { trunk: 12, knee: 18, elbow: 22 }, // grados
+  staticRatio: 0.4,          // un apoyo debe moverse menos que esta fracción de lo que se mueve la cadera
   chartSeconds: 15,
 };
 

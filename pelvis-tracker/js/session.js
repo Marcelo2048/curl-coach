@@ -8,6 +8,7 @@ import { OneEuroFilter } from '../vendor/one-euro.js';
 export function createSession({ side = 'right', cfg = CFG } = {}) {
   let counter = createCycleCounter(cfg.defaultAmplitude, cfg);
   let calibration = null, profile = null, direction = null, flipped = false;
+  let now = 0, readyAt = null;
   let activeSide = side === 'auto' ? null : side;
   let requirePosture = false;
   const filter = new OneEuroFilter(30, cfg.filter.minCutoff, cfg.filter.beta);
@@ -27,6 +28,7 @@ export function createSession({ side = 'right', cfg = CFG } = {}) {
 
   function startCalibration() {
     calibration = createCalibration(cfg);
+    readyAt = null;
     profile = null; direction = null;
     activeSide = side === 'auto' ? null : side;
     reset();
@@ -51,7 +53,9 @@ export function createSession({ side = 'right', cfg = CFG } = {}) {
     return {
       stats: counter.stats(lastT ?? 0),
       holdMs,
-      calibration: calibration && { phase: calibration.phase, remainingMs: calibration.remainingMs },
+      calibration: calibration && (now < readyAt
+        ? { phase: 'ready', remainingMs: readyAt - now }
+        : { phase: calibration.phase, remainingMs: calibration.remainingMs }),
       calibrated: !!profile,
       side: activeSide,
       anchor,
@@ -60,6 +64,8 @@ export function createSession({ side = 'right', cfg = CFG } = {}) {
 
   /** lm: 33 landmarks normalizados de MediaPipe (o null); w,h: tamaño del video; t: ms. */
   function process(lm, w, h, t) {
+    now = t;
+    if (calibration && readyAt === null) readyAt = t + cfg.readyMs;
     if (!lm) return invalid(t, 'No te veo. Ponte de perfil, con el cuerpo en cuadro.');
     if (!activeSide) activeSide = pickSide(lm);
     const ids = SIDES[activeSide];
@@ -81,7 +87,8 @@ export function createSession({ side = 'right', cfg = CFG } = {}) {
       const next = ANCHORS.find(seen);
       if (next !== anchor) { anchor = next; counter.lose(); resetSignal(); }
     }
-    if (!anchor || !seen(anchor)) return invalid(t, 'No veo el punto de apoyo (' + (anchor ?? 'ninguno') + ').');
+    const fixedRef = anchor === 'camera';
+    if (!anchor || (!fixedRef && !seen(anchor))) return invalid(t, 'No veo el punto de apoyo (' + (anchor ?? 'ninguno') + ').');
 
     // "Adelante" = hacia donde mira la persona (nariz respecto a la oreja; si no, punta del pie).
     if (direction === null) {
@@ -92,7 +99,7 @@ export function createSession({ side = 'right', cfg = CFG } = {}) {
     const sign = (direction ?? 1) * (flipped ? -1 : 1);
 
     const dt = lastValidT === null ? 0 : (t - lastValidT) / 1000;
-    const a = points[anchor]; // la versión suavizada solo sirve para detectar que se movió
+    const a = fixedRef ? profile.anchorPos : points[anchor]; // la versión suavizada solo sirve para detectar que se movió
     if (!anchorSmooth || dt > cfg.maxGapMs / 1000) anchorSmooth = { ...a };
     else {
       const k = dt / (cfg.anchorSmoothing + dt);
@@ -135,7 +142,9 @@ export function createSession({ side = 'right', cfg = CFG } = {}) {
     }
 
     let event = null;
-    if (calibration) {
+    if (calibration && t < readyAt) {
+      // cuenta regresiva: todavía no se mide nada
+    } else if (calibration) {
       const result = calibration.add({ points, visibility, torsoPx, angles }, t);
       if (result) {
         calibration = null;
@@ -157,7 +166,7 @@ export function createSession({ side = 'right', cfg = CFG } = {}) {
       valid: true, t, event, message, points, visibility,
       axis, raw, filtered, velocity, angles, usable, inPosture, offPosture,
       anchorDrift, warnings, torso, direction: sign,
-      confidence: Math.min(visibility.hip, visibility.shoulder, visibility[anchor] ?? 0),
+      confidence: Math.min(visibility.hip, visibility.shoulder, anchor === 'camera' ? 1 : visibility[anchor] ?? 0),
       phase: counter.phase, minAmplitude: counter.minAmplitude,
       ...status(),
     };

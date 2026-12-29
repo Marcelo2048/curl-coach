@@ -18,10 +18,10 @@ const session = createSession({ side: $('side').value });
 const charts = createCharts($('charts'));
 const recorder = createRecorder();
 let detector, drawing, facing = store.get('facing', 'user'), lastVideoTime = -1, t0 = null;
-let paused = false, voice = false, flashUntil = 0, flashText = '', frameTimes = [], validWindow = [];
+let lastPhase = null, paused = false, voice = false, flashUntil = 0, flashText = '', frameTimes = [], validWindow = [];
 
 const PARTS = { trunk: 'el tronco', knee: 'las rodillas', elbow: 'los codos' };
-const ANCHOR_NAMES = { ankle: 'tobillo', knee: 'rodilla', elbow: 'codo', wrist: 'muñeca', shoulder: 'hombro' };
+const ANCHOR_NAMES = { ankle: 'tobillo', knee: 'rodilla', elbow: 'codo', wrist: 'muñeca', shoulder: 'hombro', camera: 'punto fijo de la imagen' };
 
 function banner(text, kind) {
   $('banner').textContent = text;
@@ -72,10 +72,18 @@ function update(f) {
   if (f.event === 'cycle') say(String(s.count));
   if (f.event === 'partial') { flashText = 'Recorrido corto'; flashUntil = f.t + 1500; }
 
+  const phase = f.calibration?.phase ?? null;
+  if (phase !== lastPhase) {
+    if (phase === 'still') say('Quieto');
+    if (phase === 'move') say('Muévete');
+    lastPhase = phase;
+  }
+
   if (f.calibration) {
     const secs = Math.ceil(f.calibration.remainingMs / 1000);
     const step = f.calibration.phase === 'still' ? `Quieto en tu postura objetivo: ${secs}` : `Ahora muévete como vas a hacerlo: ${secs}`;
-    banner(f.valid ? step : f.reason + ' (calibración en pausa)', 'warn');
+    if (phase === 'ready') banner(`Acomódate en tu posición: ${secs}`, 'warn');
+    else banner(f.valid ? step : f.reason + ' (calibración en pausa)', 'warn');
   } else if (!f.valid) banner(f.reason, 'idle');
   else if (f.t < flashUntil) banner(flashText, flashText.startsWith('Calibrado') ? 'good' : 'bad');
   else if (f.warnings.length) banner(f.warnings[0], 'bad');
@@ -107,7 +115,7 @@ function draw(f, landmarks) {
         ctx.lineTo(f.points.hip.x + f.axis.x * half, f.points.hip.y + f.axis.y * half);
         ctx.strokeStyle = '#fde047'; ctx.lineWidth = 4; ctx.stroke();
         drawing.drawLandmarks([hip], { color: '#ef4444', fillColor: '#ef4444', radius: 9 });
-        drawing.drawLandmarks([a], { color: '#38bdf8', fillColor: '#38bdf8', radius: 9 });
+        if (a) drawing.drawLandmarks([a], { color: '#38bdf8', fillColor: '#38bdf8', radius: 9 });
       }
     }
   }
@@ -165,7 +173,7 @@ async function start() {
 }
 
 $('start').onclick = start;
-$('calibrate').onclick = () => { flashUntil = 0; session.startCalibration(); say('Quédate quieto en tu postura'); };
+$('calibrate').onclick = () => { flashUntil = 0; session.startCalibration(); say('Acomódate'); };
 $('reset').onclick = () => { session.cancelCalibration(); recorder.clear(); charts.clear(); };
 $('flip').onclick = () => session.flip();
 $('camera').onclick = async () => {
