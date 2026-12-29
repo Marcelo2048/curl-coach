@@ -77,7 +77,7 @@ function crearBox(guardia,azar=Math.random){
     const ev=[];
     if(proximo===null)proximo=t+2000;
     if(!combo&&t>=proximo){
-      combo=COMBOS[Math.floor(azar()*COMBOS.length)];i=0;limpio=true;limite=t+3500;
+      combo=COMBOS[Math.floor(azar()*COMBOS.length)];i=0;limpio=true;limite=t+4500;
       ev.push({txt:combo.map(n=>n===1?'Uno':'Dos').join(', '),ok:true,orden:true});
     }
     for(const k of ['izq','der']){
@@ -102,7 +102,7 @@ function crearBox(guardia,azar=Math.random){
     if(combo){
       const completo=i>=combo.length;
       if(completo&&!m.izq.fuera&&!m.der.fuera)cerrar(limpio,t,ev);
-      else if(t>limite){if(!completo)ev.push({txt:'Más rápido'});cerrar(false,t,ev);}
+      else if(t>limite){if(!completo)ev.push({txt:'No vi el golpe'});cerrar(false,t,ev);}
     }
     return ev;
   }
@@ -132,7 +132,7 @@ function decir(texto){
 }
 function pintarContador(){
   $('count').firstChild.textContent=contador.estado.buenas;
-  $('info').textContent='buenas de '+contador.estado.total;
+  $('info').textContent='buenas de '+contador.estado.total+('golpes' in contador.estado?' · golpes: '+contador.estado.golpes:'');
 }
 const resta=(a,b)=>({x:a.x-b.x,y:a.y-b.y});
 function entre(u,v){
@@ -182,15 +182,19 @@ function cuadroBox(res,w,h,t){
   const ancho=Math.hypot(P(11).x-P(12).x,P(11).y-P(12).y);
   const mano=(hom,cod,mun)=>{
     const ang=entre(r(hom,cod),r(mun,cod)),bajo=(P(mun).y-P(hom).y)/ancho;
-    return {extendida:ang>140&&bajo<0.6,recogida:ang<100,alta:bajo<0.25};
+    // alcance: metros que la muñeca avanza hacia la cámara desde el hombro
+    const alcance=W[hom].z-W[mun].z;
+    const extendida=(ang>125||alcance>0.35)&&bajo<0.8;
+    return {extendida,recogida:!extendida&&(ang<115||alcance<0.25),alta:bajo<0.25};
   };
   const ev=contador.paso({izq:mano(11,13,15),der:mano(12,14,16)},t);
   if(ev.length){
     const u=ev.find(e=>!e.ok)||ev[ev.length-1];
     mostrar(ev.map(e=>e.txt).join(' · '),u.ok?'#15803d':'#b91c1c');
     if(u.txt!=='BIEN'){hablado=0;decir(u.txt);}
-    mensajeHasta=t+1200;pintarContador();
+    mensajeHasta=t+1200;
   }else if(t>mensajeHasta)mostrar('Guardia arriba','#333');
+  pintarContador();
   ctx.lineWidth=Math.max(4,w/160);ctx.strokeStyle='#22c55e';ctx.fillStyle='#fff';
   for(const ids of [[15,13,11,12,14,16]]){
     ctx.beginPath();ids.forEach((i,n)=>n?ctx.lineTo(P(i).x,P(i).y):ctx.moveTo(P(i).x,P(i).y));ctx.stroke();
