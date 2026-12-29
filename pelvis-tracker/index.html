@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tracker de pelvis 2D</title>
+<link rel="stylesheet" href="vendor/uPlot.min.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main>
+  <section id="stage">
+    <div id="view">
+      <video id="video" playsinline muted></video>
+      <canvas id="canvas" width="1280" height="720"></canvas>
+      <div id="counter"><b id="count">0</b><small id="partial">0 parciales</small></div>
+      <button id="start">Activar cámara</button>
+    </div>
+    <div id="banner" class="idle" role="status">Cámara a tu lado, a la altura de la cadera, con el cuerpo entero en cuadro.</div>
+    <div id="controls">
+      <button id="calibrate" disabled>Calibrar</button>
+      <button id="reset" disabled>Reiniciar</button>
+      <button id="camera" disabled>Cambiar cámara</button>
+      <button id="flip" disabled>Invertir adelante/atrás</button>
+      <button id="voice">Voz: no</button>
+    </div>
+    <div id="calibrated">Sin calibrar</div>
+  </section>
+  <section id="panel">
+    <div id="stats">
+      <div class="stat"><span>Cadencia (ciclos/min)</span><b id="cadence">—</b></div>
+      <div class="stat"><span>Cadencia promedio</span><b id="avgCadence">—</b></div>
+      <div class="stat"><span>Amplitud del último</span><b id="amplitude">—</b></div>
+      <div class="stat"><span>Amplitud promedio</span><b id="meanAmplitude">—</b></div>
+      <div class="stat"><span>Duración del último</span><b id="duration">—</b></div>
+      <div class="stat"><span>Duración promedio</span><b id="meanDuration">—</b></div>
+      <div class="stat"><span>Regularidad</span><b id="regularity">—</b></div>
+      <div class="stat"><span>Tiempo en postura</span><b id="hold">—</b></div>
+      <div class="stat"><span>Cadera vs apoyo</span><b id="displacement">—</b></div>
+      <div class="stat"><span>Velocidad de cadera</span><b id="velocity">—</b></div>
+      <div class="stat"><span>Inclinación del tronco</span><b id="trunk">—</b></div>
+      <div class="stat"><span>Movimiento</span><b id="motion">—</b></div>
+      <div class="stat"><span>Postura</span><b id="posture">—</b></div>
+      <div class="stat"><span>FPS</span><b id="fps">—</b></div>
+      <div class="stat"><span>Cuadros válidos</span><b id="validPct">—</b></div>
+    </div>
+    <details open>
+      <summary>Ajustes</summary>
+      <label>Lado visible <select id="side"><option value="right">Derecho</option><option value="left">Izquierdo</option><option value="auto">Automático</option></select></label>
+      <label>Modelo <select id="model"><option value="lite">Ligero</option><option value="full">Normal</option><option value="heavy">Preciso (lento)</option></select></label>
+      <label>Largo hombro-cadera en cm (opcional) <input id="torsoCm" type="number" min="20" max="90" inputmode="decimal"></label>
+      <label><input id="gate" type="checkbox"> Contar solo dentro de la postura objetivo</label>
+    </details>
+    <div class="row"><button id="pause" disabled>Pausar gráficas</button><button id="export" disabled>Exportar CSV</button></div>
+    <div id="charts"></div>
+  </section>
+</main>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

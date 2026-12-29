@@ -1,0 +1,2 @@
+- uPlot 1.6.32, MIT, (c) Leon Sorokin. https://github.com/leeoniya/uPlot
+- 1eurofilter 1.3.0, BSD-3-Clause, (c) 2019 Inria (cabecera completa en one-euro.js). https://github.com/casiez/OneEuroFilter
